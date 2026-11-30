@@ -1928,7 +1928,19 @@ MonoBehaviour:
   bobberPrefab: {fileID: 5010905256890682316, guid: 2839e9ceaa6b49a40954b3e1aced6bc8, type: 3}
   surfaceOffset: 0.03
   biteDepth: 0.25
-  fishTable: []
+  fishTable:
+  - item: {fileID: 11400000, guid: 7b446b9432f35c6468b1cf0fe938bbce, type: 2}
+    weight: 20
+  - item: {fileID: 11400000, guid: 237a59ef8984a7e479d0f0b2f18c0e5b, type: 2}
+    weight: 20
+  - item: {fileID: 11400000, guid: 624ac42b873e2c94f9d51c066ef2e8d7, type: 2}
+    weight: 20
+  - item: {fileID: 11400000, guid: 6f272a448e69eb44c8a183213eafa21a, type: 2}
+    weight: 20
+  - item: {fileID: 11400000, guid: 35aa63074e999594fbda5c701d3a0e54, type: 2}
+    weight: 20
+  - item: {fileID: 11400000, guid: d8c706a2710b78e47adb36f77e0f8e11, type: 2}
+    weight: 20
   minWaitTime: 1
   maxWaitTime: 2.5
   reactionTime: 0.8

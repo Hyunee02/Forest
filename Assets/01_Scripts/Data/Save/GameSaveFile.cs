@@ -1,209 +1,89 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEngine;
 
 public static class GameSaveFile
 {
-    // 저장 파일 경로
     public static string SavePath =>
-        Path.Combine(
-            Application.persistentDataPath,
-            "forest_save.json");
+        Path.Combine(Application.persistentDataPath, "player_save.json");
 
-    public static string BackupPath => SavePath + ".bak";
+    public static bool Exists => File.Exists(SavePath);
 
-    public static bool Exists =>
-        File.Exists(SavePath) || File.Exists(BackupPath);
-    
-
-    /// <summary>
-    /// 게임 저장
-    /// </summary>
-    /// <param name="data"></param>
-    /// <param name="error"></param>
-    /// <returns></returns>
-    public static bool TrySave(
-        GameSaveData data,
-        out string error)
+    public static bool TryLoad(out GameSaveData data, out string error)
     {
-        error = "";
-
-        string tempPath = SavePath + ".tmp";
+        data = null;
 
         try
         {
-            // 저장 폴더 생성
-            Directory.CreateDirectory(
-                Application.persistentDataPath);
+            string json = File.ReadAllText(SavePath);
 
-            // JSON 변환
+            // JSON에서 필수 숫자 필드가 빠졌을 때도 검사할 수 있게 한다.
+            GameSaveData candidate = new GameSaveData
+            {
+                version = -1,
+                money = -1
+            };
+
+            JsonUtility.FromJsonOverwrite(json, candidate);
+
+            if (!candidate.Validate(out error))
+                return false;
+
+            data = candidate;
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            error = "이어갈 저장 파일이 없어요.";
+        }
+        catch (Exception exception)
+        {
+            error = $"저장 파일을 읽을 수 없어요. {exception.Message}";
+        }
+
+        return false;
+    }
+
+    public static bool TrySave(
+        GameSaveData data,
+        bool firstSave,
+        out string error)
+    {
+        if (!data.Validate(out error))
+            return false;
+
+        string path = SavePath;
+        string temp = path + ".tmp";
+
+        try
+        {
+            Directory.CreateDirectory(Application.persistentDataPath);
+
             string json = JsonUtility.ToJson(data, true);
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
 
-            // 파일 쓰기
-            File.WriteAllText(
-                tempPath,
-                json,
-                new UTF8Encoding(false));
-
-            // 기존 파일 교체
-            if (File.Exists(SavePath))
+            using (FileStream stream = new FileStream(
+                temp,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None))
             {
-                // 기존 저장을 백업하면서 새 저장으로 교체
-                File.Replace(
-                    tempPath,
-                    SavePath,
-                    BackupPath);
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
             }
+
+            if (firstSave)
+                File.Move(temp, path);
             else
-            {
-                File.Move(tempPath, SavePath);
-            }
+                File.Replace(temp, path, null);
 
             return true;
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
-
-            error = "저장하지 못했습니다. 저장 공간과 파일 접근 상태를 확인해주세요.";
+            error = $"저장하지 못했어요. {exception.Message}";
             return false;
         }
-    }
-
-    /// <summary>
-    /// 저장 파일 불러오기
-    /// </summary>
-    /// <param name="inventory"></param>
-    /// <param name="data"></param>
-    /// <param name="message"></param>
-    /// <returns></returns>
-    public static bool TryLoad(
-        PlayerInventory inventory,
-        out GameSaveData data,
-        out string message)
-    {
-        data = null;
-        message = "";
-
-        string[] paths = { SavePath, BackupPath };
-
-        for (int i = 0; i < paths.Length; i++)
-        {
-            if (!File.Exists(paths[i]))
-                continue;
-
-            try
-            {
-                // JSON을 객체로 다시 변환
-                string json = File.ReadAllText(paths[i]);
-                GameSaveData loaded =
-                    JsonUtility.FromJson<GameSaveData>(json);
-
-                // 이전 버전 데이터 변환
-                UpgradeLegacyData(loaded, inventory);
-
-                // 저장 데이터 검증
-                if (!Validate(loaded, inventory, out string error))
-                {
-                    Debug.LogWarning(
-                        $"저장 데이터 검사 실패: {paths[i]}\n{error}");
-
-                    continue;
-                }
-
-                // 불러오기 성공
-                data = loaded;
-
-                message = i == 0
-                    ? "불러왔습니다."
-                    : "기본 저장을 읽지 못해 직전 백업을 불러왔습니다.";
-
-                return true;
-            }
-            catch (Exception exception)
-            {
-                Debug.LogException(exception);
-            }
-        }
-
-        message = "사용할 수 있는 저장 파일을 찾지 못했습니다.";
-        return false;
-    }
-
-    /// <summary>
-    /// 이전 저장 데이터 변환
-    /// </summary>
-    /// <param name="data"></param>
-    /// <param name="inventory"></param>
-    public static void UpgradeLegacyData(
-        GameSaveData data,
-        PlayerInventory inventory)
-    {
-        if (data == null || data.version != 1)
-            return;
-
-        // 기존 버전에는 인벤토리·날짜·거래 기록이 없었음
-        data.version = GameSaveData.CurrentVersion;
-        data.day = 1;
-        data.tradeDay = 1;
-        data.dailyTrades = new List<ShopDailyRecord>();
-
-        data.inventory = new List<InventoryItem>();
-
-        for (int i = 0; i < inventory.SlotCount; i++)
-            data.inventory.Add(new InventoryItem());
-    }
-
-    /// <summary>
-    /// 전체 저장 데이터 검증
-    /// </summary>
-    /// <param name="data"></param>
-    /// <param name="inventory"></param>
-    /// <param name="error"></param>
-    /// <returns></returns>
-    public static bool Validate(
-        GameSaveData data,
-        PlayerInventory inventory,
-        out string error)
-    {
-        error = "";
-
-        if (data == null ||
-            data.version != GameSaveData.CurrentVersion ||
-            data.profile == null ||
-            data.money < 0 ||
-            data.day < 1 ||
-            data.tradeDay != data.day ||
-            data.dailyTrades == null)
-        {
-            error = "저장 데이터의 기본 정보가 올바르지 않습니다.";
-            return false;
-        }
-
-        if (!inventory.ValidateSaveItems(
-                data.inventory,
-                out error))
-        {
-            return false;
-        }
-
-        HashSet<(string, string)> keys = new();
-
-        foreach (ShopDailyRecord record in data.dailyTrades)
-        {
-            if (record == null ||
-                string.IsNullOrWhiteSpace(record.shopId) ||
-                string.IsNullOrWhiteSpace(record.itemId) ||
-                record.bought < 0 ||
-                !keys.Add((record.shopId, record.itemId)))
-            {
-                error = "일일 거래 기록이 올바르지 않습니다.";
-                return false;
-            }
-        }
-
-        return true;
     }
 }

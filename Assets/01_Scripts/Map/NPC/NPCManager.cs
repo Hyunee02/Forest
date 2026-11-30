@@ -163,6 +163,7 @@ public class NPCManager : MonoBehaviour
 
     public void OnDialogueChoice(int index)
     {
+
         if (currentNPC == null)
             return;
 
@@ -278,14 +279,8 @@ public class NPCManager : MonoBehaviour
                 }
                 else if (index == 1)
                 {
-                    if (sellUI == null || currentNPC.ShopData == null)
-                    {
-                        Debug.LogError(
-                            "InventorySellUI 또는 NPC ShopData 연결을 확인해주세요.",
-                            this);
-
+                    if (!TryFindSellUI())
                         return;
-                    }
 
                     if (!sellUI.CanOpen)
                         return;
@@ -354,6 +349,21 @@ public class NPCManager : MonoBehaviour
 
     #endregion
 
+    private bool TryFindSellUI()
+    {
+        if (sellUI == null)
+        {
+            sellUI = FindFirstObjectByType<InventorySellUI>(
+                FindObjectsInactive.Include);
+        }
 
+        if (sellUI == null)
+        {
+            Debug.LogError("InventorySellUI를 찾을 수 없습니다.", this);
+            return false;
+        }
+
+        return true;
+    }
 
 }
